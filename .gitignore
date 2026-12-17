@@ -5,3 +5,6 @@ node_modules/
 *.mp4
 *.mp3
 .DS_Store
+DEVPOST_SUBMISSION.md
+VOICEOVER_SCRIPT.md
+submission-assets/voiceover-scenes.json

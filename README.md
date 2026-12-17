@@ -5,12 +5,12 @@
 <h1 align="center">ComplianceGuard — Release Compliance Passport &amp; MCP Pre-Ship Gate</h1>
 
 <p align="center">
-  <strong>Built natively on Atlassian Forge (<code>nodejs26.x</code> ARM64 • Runs on Atlassian • Zero External Egress) for Codegeist 2026</strong>
+  <strong>Built natively on Atlassian Forge (<code>nodejs26.x</code> ARM64 • Runs on Atlassian • Zero External Egress)</strong>
 </p>
 
 <p align="center">
-  <em>Main Track: Apps for Specialized Industries (FinTech SOC 2 • MedTech HIPAA • SaMD ISO 13485)</em><br/>
-  <em>Bonus Tracks: Best Atlassian MCP App (<code>rovo:mcp</code>) &amp; Best Rovo Agents (<code>rovo:agent</code>)</em>
+  <em>Continuous Release Compliance for Regulated Industries (FinTech SOC 2 • MedTech HIPAA • SaMD ISO 13485)</em><br/>
+  <em>Powered by Jira UI Kit, Confluence Audit Packs, Rovo Agents (<code>rovo:agent</code>) &amp; Atlassian MCP (<code>rovo:mcp</code>)</em>
 </p>
 
 ---
@@ -82,10 +82,8 @@ compliance-guard/
 │   ├── rovo-actions.js                  # 6 unified handlers for rovo:agent & rovo:mcp
 │   ├── resolvers/                       # Jira Global Page & Issue Panel resolvers
 │   └── frontend/main-ui-kit/            # Native @forge/react v12 UI Kit components & charts
-├── scripts/build-demo-video.mjs         # Automated 1080p FFmpeg + ElevenLabs demo video builder
-├── submission-assets/                   # Logo, cover banner, architecture diagram, HD screenshots
-├── DEVPOST_SUBMISSION.md                # Full Devpost write-up & judge testing guide
-└── VOICEOVER_SCRIPT.md                  # ElevenLabs-ready narration script
+├── scripts/build-demo-video.mjs         # Automated 1080p FFmpeg demo video builder
+└── submission-assets/                   # Logo, cover banner, architecture diagram, HD screenshots
 ```
 
 ## Quick Start (Atlassian Forge)
