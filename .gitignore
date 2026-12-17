@@ -8,3 +8,5 @@ node_modules/
 DEVPOST_SUBMISSION.md
 VOICEOVER_SCRIPT.md
 submission-assets/voiceover-scenes.json
+scripts/build-demo-video.mjs
+AGENTS.md

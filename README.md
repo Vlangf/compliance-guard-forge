@@ -82,7 +82,6 @@ compliance-guard/
 │   ├── rovo-actions.js                  # 6 unified handlers for rovo:agent & rovo:mcp
 │   ├── resolvers/                       # Jira Global Page & Issue Panel resolvers
 │   └── frontend/main-ui-kit/            # Native @forge/react v12 UI Kit components & charts
-├── scripts/build-demo-video.mjs         # Automated 1080p FFmpeg demo video builder
 └── submission-assets/                   # Logo, cover banner, architecture diagram, HD screenshots
 ```
 
