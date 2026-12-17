@@ -1,0 +1,6 @@
+node_modules/
+.idea/
+/.forge/
+.demo-build/
+*.mp4
+.DS_Store

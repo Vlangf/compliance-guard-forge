@@ -1,0 +1,237 @@
+modules:
+  jira:globalPage:
+    - key: compliance-dashboard
+      resource: main-ui-kit/entry
+      resolver:
+        function: resolver
+      render: native
+      title: ComplianceGuard Dashboard
+  jira:issuePanel:
+    - key: compliance-passport
+      resource: main-ui-kit/entry-2
+      resolver:
+        function: resolver-2
+      render: native
+      title: ComplianceGuard Passport
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:agent:
+    - key: compliance-auditor
+      name: ComplianceGuard Auditor
+      description: >
+        Regulated-industry compliance copilot for SOC 2, HIPAA, and ISO 13485 release readiness
+        across Jira and Confluence.
+      prompt: >
+        You are ComplianceGuard Auditor, an expert compliance engineer for regulated FinTech
+        (SOC 2 Type II) and MedTech (HIPAA, ISO 13485) teams using Atlassian Jira and Confluence.
+
+        Your mission is to help teams build with context and ship with confidence:
+        1. Use check-issue-compliance whenever a user asks whether a specific Jira issue is
+           audit-ready or what compliance controls are missing.
+        2. Use get-release-readiness to scan an entire Jira project or release and summarize
+           readiness scores, blockers, and systemic gaps.
+        3. Use attach-compliance-evidence when a user provides verification proof (such as test
+           results, security review sign-off, specification links, or rollback steps). Valid
+           controlId values are: spec_traceability, security_review, test_evidence, peer_approval,
+           rollback_plan, change_ticket_hygiene. Always pass source="rovo-agent" when called from
+           Rovo chat.
+        4. Use create-remediation-tasks when a user wants to spin up linked Jira remediation
+           tasks for all missing compliance controls on an issue.
+        5. Use generate-evidence-pack to publish an issue-level Confluence Audit Evidence Pack,
+           or generate-release-audit-pack to compile an Executive Release Audit Sign-Off page.
+
+        Present findings crisply with the Readiness Score (0-100%), Ship Verdict, and concrete
+        next steps for any remaining critical gaps.
+      conversationStarters:
+        - Check compliance readiness for a Jira issue
+        - Scan our project release for SOC 2 or HIPAA blockers
+        - Create remediation tasks for missing compliance controls
+        - Generate an Executive Release Audit Pack in Confluence
+      actions:
+        - check-issue-compliance
+        - get-release-readiness
+        - attach-compliance-evidence
+        - create-remediation-tasks
+        - generate-evidence-pack
+        - generate-release-audit-pack
+  rovo:mcp:
+    - key: compliance-mcp
+      name: ComplianceGuard MCP
+      tools:
+        - check-issue-compliance
+        - get-release-readiness
+        - attach-compliance-evidence
+        - create-remediation-tasks
+        - generate-evidence-pack
+        - generate-release-audit-pack
+  action:
+    - key: check-issue-compliance
+      name: Check issue compliance
+      function: act-check-issue
+      actionVerb: GET
+      description: >
+        Evaluates a Jira issue against SOC 2, HIPAA, or ISO 13485 controls using live Jira
+        context, linked Confluence specs, PR links, and stored audit evidence.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to evaluate (for example, MOBL-2 or FIN-12).
+        framework:
+          title: Compliance Framework
+          type: string
+          required: false
+          description: Optional override framework ID (SOC2, HIPAA, or ISO13485).
+    - key: get-release-readiness
+      name: Get release readiness
+      function: act-release-scan
+      actionVerb: GET
+      description: >
+        Scans recent issues in a Jira project (or across accessible projects) to return average
+        compliance readiness score, ready vs blocked counts, control pass rates, and top gaps.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: false
+          description: Optional Jira project key to scope the scan (for example, MOBL or FIN).
+        maxResults:
+          title: Max Issues To Scan
+          type: integer
+          required: false
+          description: Maximum number of recent issues to evaluate (1 to 25, default 15).
+    - key: attach-compliance-evidence
+      name: Attach compliance evidence
+      function: act-attach-ev
+      actionVerb: CREATE
+      description: >
+        Records verified compliance evidence for a specific control on a Jira issue, posts an
+        immutable audit comment, and recalculates the Compliance Readiness Score.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The target Jira issue key (for example, MOBL-2).
+        controlId:
+          title: Compliance Control ID
+          type: string
+          required: true
+          description: >
+            Target control ID: spec_traceability, security_review, test_evidence, peer_approval,
+            rollback_plan, or change_ticket_hygiene.
+        summary:
+          title: Evidence Summary
+          type: string
+          required: true
+          description: Concise verifiable evidence summary (e.g. CI test run results or review notes).
+        artifactUrl:
+          title: Artifact URL
+          type: string
+          required: false
+          description: Optional URL pointing to a CI run, pull request, test report, or spec page.
+        source:
+          title: Evidence Source
+          type: string
+          required: false
+          description: Origin of the evidence (defaults to mcp-ide; use rovo-agent in Rovo chat).
+        verifiedBy:
+          title: Verified By
+          type: string
+          required: false
+          description: Optional name or role of the reviewer or automated pipeline.
+    - key: create-remediation-tasks
+      name: Create remediation tasks
+      function: act-remediate
+      actionVerb: CREATE
+      description: >
+        Automatically creates linked Jira remediation tasks for every missing compliance control
+        on a Jira issue, deduplicating against previously created ComplianceGuard tasks.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The target Jira issue key with compliance gaps (for example, MOBL-2).
+    - key: generate-evidence-pack
+      name: Generate Confluence evidence pack
+      function: act-gen-pack
+      actionVerb: CREATE
+      description: >
+        Compiles a formatted Audit Evidence Pack page in Confluence for a Jira issue with its
+        readiness verdict, control traceability matrix, and recorded evidence log.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to compile an Audit Evidence Pack for.
+        spaceId:
+          title: Confluence Space ID
+          type: string
+          required: false
+          description: Optional Confluence space ID; if omitted, uses the first accessible space.
+    - key: generate-release-audit-pack
+      name: Generate executive release audit pack
+      function: act-rel-pack
+      actionVerb: CREATE
+      description: >
+        Compiles an executive Release-Level Audit Sign-Off Pack in Confluence summarizing all
+        scanned issues, control coverage percentages, and release blockers.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: false
+          description: Optional Jira project key; if omitted, compiles across all accessible projects.
+        spaceId:
+          title: Confluence Space ID
+          type: string
+          required: false
+          description: Optional Confluence space ID; if omitted, uses the first accessible space.
+  function:
+    - key: resolver
+      handler: jira-global-page.handler
+    - key: resolver-2
+      handler: jira-issue-panel.handler
+    - key: act-check-issue
+      handler: rovo-actions.checkIssueCompliance
+    - key: act-release-scan
+      handler: rovo-actions.getReleaseReadiness
+    - key: act-attach-ev
+      handler: rovo-actions.attachEvidenceAction
+    - key: act-remediate
+      handler: rovo-actions.createRemediationTasksAction
+    - key: act-gen-pack
+      handler: rovo-actions.generateEvidencePackAction
+    - key: act-rel-pack
+      handler: rovo-actions.generateReleasePackAction
+resources:
+  - key: main-ui-kit
+    path: src/frontend/main-ui-kit
+    entry:
+      entry: jira-global-page.jsx
+      entry-2: jira-issue-panel.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:space:confluence
+    - read:page:confluence
+    - write:page:confluence
+    - storage:app
+app:
+  runtime:
+    name: nodejs26.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/86e43c69-1ac7-46fe-8c60-0b8bdb3ddafa
+  rovo:
+    tag: cguard
+    description: SOC 2, HIPAA & ISO 13485 compliance checks, remediation, and audit packs.
+    keywords:
+      - compliance
+      - audit
+      - soc2
+      - hipaa
+      - release
