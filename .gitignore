@@ -3,4 +3,5 @@ node_modules/
 /.forge/
 .demo-build/
 *.mp4
+*.mp3
 .DS_Store

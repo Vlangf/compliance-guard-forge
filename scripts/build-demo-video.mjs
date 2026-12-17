@@ -1,13 +1,10 @@
 #!/usr/bin/env node
 /**
- * ComplianceGuard — Automated 1080p Demo Video Builder (FFmpeg + Optional ElevenLabs TTS)
+ * ComplianceGuard — Automated 1080p YouTube Demo Video Builder (FFmpeg + ElevenLabs Audio)
  *
- * Usage:
- *   1. Silent preview (uses estimated durations from voiceover-scenes.json):
- *      node scripts/build-demo-video.mjs
- *
- *   2. Full narrated YouTube 1080p MP4 (when ELEVENLABS_API_KEY is provided):
- *      ELEVENLABS_API_KEY="sk_..." ELEVENLABS_VOICE_ID="pNInz6obpgDQGcFmaJgB" node scripts/build-demo-video.mjs
+ * Automatically uses pre-generated studio audio files in `submission-assets/audio/<scene-id>.mp3`
+ * if present; otherwise synthesizes via ElevenLabs API when ELEVENLABS_API_KEY is set,
+ * or falls back to a silent preview video.
  */
 
 import fs from 'node:fs';
@@ -19,6 +16,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const ASSETS = path.join(ROOT, 'submission-assets');
 const SHOTS = path.join(ASSETS, 'screenshots');
+const AUDIO_DIR = path.join(ASSETS, 'audio');
 const WORK_DIR = path.join(ROOT, '.demo-build');
 
 fs.mkdirSync(WORK_DIR, { recursive: true });
@@ -27,34 +25,33 @@ const SCENES_JSON = JSON.parse(
   fs.readFileSync(path.join(ASSETS, 'voiceover-scenes.json'), 'utf8')
 );
 
-// Visual slides assigned to each voiceover scene (equal split within each scene's duration)
+// Weighted visual choreography synced to each voiceover scene
 const SCENE_VISUALS = {
   '01-hook': [
-    path.join(ASSETS, 'cover-banner.png'),
-    path.join(SHOTS, '01-dashboard-analytics.png')
+    { path: path.join(ASSETS, 'cover-banner.png'), weight: 0.55 },
+    { path: path.join(ASSETS, 'architecture.png'), weight: 0.45 }
   ],
   '02-dashboard': [
-    path.join(SHOTS, '01-dashboard-analytics.png')
+    { path: path.join(SHOTS, '01-dashboard-analytics.png'), weight: 1.0 }
   ],
   '03-passport': [
-    path.join(SHOTS, '03-issue-passport-gaps.png')
+    { path: path.join(SHOTS, '03-issue-passport-gaps.png'), weight: 1.0 }
   ],
   '04-evidence-100': [
-    path.join(SHOTS, '04-issue-passport-100-ready.png')
+    { path: path.join(SHOTS, '04-issue-passport-100-ready.png'), weight: 1.0 }
   ],
   '05-confluence': [
-    path.join(SHOTS, '05-confluence-audit-pack-100.png'),
-    path.join(SHOTS, '06-confluence-executive-pack.png')
+    { path: path.join(SHOTS, '05-confluence-audit-pack-100.png'), weight: 0.58 },
+    { path: path.join(SHOTS, '06-confluence-executive-pack.png'), weight: 0.42 }
   ],
   '06-rovo-mcp-outro': [
-    path.join(SHOTS, '07-rovo-agent-live.png'),
-    path.join(SHOTS, '02-rovo-mcp-playbook.png'),
-    path.join(ASSETS, 'architecture.png'),
-    path.join(ASSETS, 'cover-banner.png')
+    { path: path.join(SHOTS, '07-rovo-agent-live.png'), weight: 0.34 },
+    { path: path.join(SHOTS, '02-rovo-mcp-playbook.png'), weight: 0.28 },
+    { path: path.join(ASSETS, 'architecture.png'), weight: 0.20 },
+    { path: path.join(ASSETS, 'cover-banner.png'), weight: 0.18 }
   ]
 };
 
-// Default pacing (seconds) for silent preview mode (~150 words/min)
 function estimateDurationSec(text) {
   const words = text.trim().split(/\s+/).length;
   return Math.max(8, Math.round((words / 2.45) * 10) / 10);
@@ -72,8 +69,7 @@ function getAudioDurationSec(filePath) {
 
 async function synthesizeElevenLabs(text, outputMp3) {
   const apiKey = process.env.ELEVENLABS_API_KEY;
-  // Default voice: Adam (clear, confident technical narrator); override with ELEVENLABS_VOICE_ID
-  const voiceId = process.env.ELEVENLABS_VOICE_ID || 'pNInz6obpgDQGcFmaJgB';
+  const voiceId = process.env.ELEVENLABS_VOICE_ID || 'nia4v8gpciXL8QXq9Q3K';
   const url = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`;
 
   const res = await fetch(url, {
@@ -85,11 +81,11 @@ async function synthesizeElevenLabs(text, outputMp3) {
     },
     body: JSON.stringify({
       text,
-      model_id: SCENES_JSON.recommendedSettings?.model_id || 'eleven_multilingual_v2',
+      model_id: 'eleven_multilingual_v2',
       voice_settings: {
-        stability: SCENES_JSON.recommendedSettings?.stability ?? 0.48,
-        similarity_boost: SCENES_JSON.recommendedSettings?.similarity_boost ?? 0.78,
-        style: SCENES_JSON.recommendedSettings?.style ?? 0.22,
+        stability: 0.48,
+        similarity_boost: 0.78,
+        style: 0.22,
         use_speaker_boost: true
       }
     })
@@ -99,31 +95,29 @@ async function synthesizeElevenLabs(text, outputMp3) {
     const errText = await res.text();
     throw new Error(`ElevenLabs TTS failed (${res.status}): ${errText}`);
   }
-  const buf = Buffer.from(await res.arrayBuffer());
-  fs.writeFileSync(outputMp3, buf);
+  fs.writeFileSync(outputMp3, Buffer.from(await res.arrayBuffer()));
 }
 
-function renderSlideClip(imagePath, durationSec, outMp4, fadeIn = true, fadeOut = true) {
+function renderSlideClip(imagePath, durationSec, outMp4) {
   const fps = 30;
   const frames = Math.max(30, Math.round(durationSec * fps));
   const fadeDur = Math.min(0.45, durationSec / 4);
   const fadeOutStart = Math.max(0, durationSec - fadeDur);
 
-  // Subtle Ken Burns gentle zoom-in (1.00 -> 1.04) on 1920x1080 canvas with clean dark slate pillarbox if needed
   const filters = [
     `scale=1920:1080:force_original_aspect_ratio=decrease`,
     `pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=#091E42`,
-    `zoompan=z='min(zoom+0.00018,1.04)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=1920x1080:fps=${fps}`,
-    `format=yuv420p`
+    `zoompan=z='min(zoom+0.00016,1.038)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=1920x1080:fps=${fps}`,
+    `format=yuv420p`,
+    `fade=t=in:st=0:d=${fadeDur.toFixed(2)}`,
+    `fade=t=out:st=${fadeOutStart.toFixed(2)}:d=${fadeDur.toFixed(2)}`
   ];
-  if (fadeIn) filters.push(`fade=t=in:st=0:d=${fadeDur.toFixed(2)}`);
-  if (fadeOut) filters.push(`fade=t=out:st=${fadeOutStart.toFixed(2)}:d=${fadeDur.toFixed(2)}`);
 
   execFileSync('ffmpeg', [
     '-y',
     '-loop', '1',
     '-i', imagePath,
-    '-t', String(durationSec),
+    '-t', durationSec.toFixed(3),
     '-vf', filters.join(','),
     '-c:v', 'libx264',
     '-preset', 'medium',
@@ -135,50 +129,69 @@ function renderSlideClip(imagePath, durationSec, outMp4, fadeIn = true, fadeOut 
 }
 
 async function main() {
-  const hasElevenLabs = Boolean(process.env.ELEVENLABS_API_KEY);
-  console.log(`Building ComplianceGuard 1080p Demo Video (${hasElevenLabs ? 'WITH ElevenLabs narration' : 'SILENT PREVIEW mode'})...`);
+  const hasLocalAudio = SCENES_JSON.scenes.every((s) =>
+    fs.existsSync(path.join(AUDIO_DIR, `${s.id}.mp3`))
+  );
+  const hasApiAudio = Boolean(process.env.ELEVENLABS_API_KEY);
+  const withAudio = hasLocalAudio || hasApiAudio;
+
+  console.log(
+    `Building ComplianceGuard 1080p Demo Video (${
+      hasLocalAudio
+        ? 'using studio ElevenLabs MP3s in submission-assets/audio/'
+        : hasApiAudio
+        ? 'synthesizing via ElevenLabs API'
+        : 'SILENT PREVIEW mode'
+    })...`
+  );
 
   const sceneVideoFiles = [];
   const sceneAudioFiles = [];
 
   for (const scene of SCENES_JSON.scenes) {
-    const visuals = (SCENE_VISUALS[scene.id] || []).filter((p) => fs.existsSync(p));
+    const visuals = (SCENE_VISUALS[scene.id] || []).filter((v) => fs.existsSync(v.path));
     if (visuals.length === 0) {
       throw new Error(`No visual assets found for scene ${scene.id}`);
     }
 
     let durationSec = estimateDurationSec(scene.text);
-    const mp3Path = path.join(WORK_DIR, `${scene.id}.mp3`);
 
-    if (hasElevenLabs) {
-      console.log(`  [TTS] Synthesizing ${scene.id} via ElevenLabs...`);
-      await synthesizeElevenLabs(scene.text, mp3Path);
-      // Add 0.8s breathing pause after each scene
+    if (withAudio) {
+      const localMp3 = path.join(AUDIO_DIR, `${scene.id}.mp3`);
+      const mp3Path = hasLocalAudio ? localMp3 : path.join(WORK_DIR, `${scene.id}.mp3`);
+
+      if (!hasLocalAudio) {
+        console.log(`  [TTS] Synthesizing ${scene.id}...`);
+        await synthesizeElevenLabs(scene.text, mp3Path);
+      }
+
       const rawAudioDur = getAudioDurationSec(mp3Path);
-      const paddedAudioPath = path.join(WORK_DIR, `${scene.id}-padded.m4a`);
+      const padPause = scene.id === '06-rovo-mcp-outro' ? 1.2 : 0.7;
+      durationSec = rawAudioDur + padPause;
+
+      const paddedAudioPath = path.join(WORK_DIR, `${scene.id}-padded.wav`);
       execFileSync('ffmpeg', [
         '-y',
         '-i', mp3Path,
-        '-af', 'apad=pad_dur=0.8',
-        '-c:a', 'aac',
-        '-b:a', '192k',
+        '-af', `apad=pad_dur=${padPause}`,
+        '-ar', '48000',
+        '-ac', '2',
         paddedAudioPath
       ], { stdio: 'pipe' });
-      durationSec = rawAudioDur + 0.8;
       sceneAudioFiles.push(paddedAudioPath);
     }
 
-    const perSlideDur = durationSec / visuals.length;
-    console.log(`  [VIDEO] Rendering ${scene.id} (${durationSec.toFixed(1)}s across ${visuals.length} slide(s))...`);
+    const totalWeight = visuals.reduce((s, v) => s + v.weight, 0);
+    console.log(`  [VIDEO] Rendering ${scene.id} (${durationSec.toFixed(2)}s across ${visuals.length} slide(s))...`);
 
-    visuals.forEach((imgPath, idx) => {
+    visuals.forEach((v, idx) => {
+      const slideDur = durationSec * (v.weight / totalWeight);
       const clipPath = path.join(WORK_DIR, `${scene.id}-slide-${idx}.mp4`);
-      renderSlideClip(imgPath, perSlideDur, clipPath, true, true);
+      renderSlideClip(v.path, slideDur, clipPath);
       sceneVideoFiles.push(clipPath);
     });
   }
 
-  // Concatenate all video clips
   const videoListPath = path.join(WORK_DIR, 'videos.txt');
   fs.writeFileSync(
     videoListPath,
@@ -195,13 +208,14 @@ async function main() {
     combinedVideo
   ], { stdio: 'pipe' });
 
-  if (hasElevenLabs) {
+  if (withAudio) {
     const audioListPath = path.join(WORK_DIR, 'audios.txt');
     fs.writeFileSync(
       audioListPath,
       sceneAudioFiles.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join('\n')
     );
-    const combinedAudio = path.join(WORK_DIR, 'combined-audio.m4a');
+
+    const combinedAudio = path.join(WORK_DIR, 'combined-audio.wav');
     execFileSync('ffmpeg', [
       '-y',
       '-f', 'concat',
@@ -216,14 +230,18 @@ async function main() {
       '-y',
       '-i', combinedVideo,
       '-i', combinedAudio,
+      '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11',
       '-c:v', 'copy',
       '-c:a', 'aac',
       '-b:a', '192k',
+      '-ar', '48000',
       '-shortest',
       '-movflags', '+faststart',
       finalOut
     ], { stdio: 'pipe' });
-    console.log(`\nDONE! Narrated 1080p YouTube video saved to:\n  ${finalOut}`);
+
+    const finalDur = getAudioDurationSec(finalOut);
+    console.log(`\nDONE! Final YouTube 1080p narrated video (${finalDur.toFixed(1)}s) saved to:\n  ${finalOut}`);
   } else {
     const previewOut = path.join(ASSETS, 'complianceguard-demo-preview-silent.mp4');
     execFileSync('ffmpeg', [
